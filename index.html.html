@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ระบบสำรวจคำร้องขอไฟฟ้า</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+/* ════════════════════════════════════════════
+   THEME VARIABLES — Purple / Dark
+════════════════════════════════════════════ */
+:root {
+  --bg:         #0d0b14;
+  --bg2:        #13101f;
+  --bg3:        #1a1628;
+  --card:       #1e1830;
+  --card2:      #251e3a;
+  --border:     #2e2650;
+  --border2:    #3d3460;
+  --purple:     #9b5de5;
+  --purple2:    #c77dff;
+  --purple3:    #e0aaff;
+  --purple-dim: #4a2880;
+  --accent:     #f72585;
+  --text:       #e8e0f5;
+  --text2:      #a899c8;
+  --text3:      #6b5e8a;
+  --green:      #4ade80;
+  --red:        #f87171;
+  --blue:       #60a5fa;
+  --yellow:     #fbbf24;
+  --shadow:     0 4px 24px rgba(90,40,180,.25);
+  --shadow2:    0 2px 12px rgba(0,0,0,.5);
+  --radius:     14px;
+  --radius2:    8px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Sarabun', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--purple-dim); border-radius: 3px; }
+
+/* ─── Layout ─── */
+.app { display: flex; min-height: 100vh; }
+
+/* ─── Sidebar ─── */
+.sidebar {
+  width: 240px; min-height: 100vh;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  position: fixed; left: 0; top: 0; bottom: 0;
+  z-index: 100;
+  transition: transform .3s;
+}
+.logo { padding: 24px 20px 20px; border-bottom: 1px solid var(--border); }
+.logo-icon {
+  width: 40px; height: 40px; border-radius: 10px;
+  background: linear-gradient(135deg, var(--purple), var(--accent));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; margin-bottom: 10px;
+  box-shadow: 0 0 20px rgba(155,93,229,.4);
+}
+.logo h1 { font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.4; }
+.logo p  { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 20px; cursor: pointer;
+  font-size: 14px; color: var(--text2);
+  border-left: 3px solid transparent;
+  transition: all .2s; user-select: none;
+}
+.nav-item:hover  { background: var(--bg3); color: var(--text); }
+.nav-item.active { background: rgba(155,93,229,.12); color: var(--purple2); border-left-color: var(--purple); }
+.nav-item .icon  { font-size: 18px; width: 22px; text-align: center; }
+.sidebar-footer {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 12px; color: var(--text3);
+}
+
+/* ─── Main ─── */
+.main { margin-left: 240px; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  height: 60px;
+  background: var(--bg2); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 28px; position: sticky; top: 0; z-index: 50;
+}
+.topbar-title { font-size: 16px; font-weight: 600; color: var(--text); }
+.topbar-right  { display: flex; align-items: center; gap: 12px; }
+.btn-icon {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text2); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; transition: all .2s;
+}
+.btn-icon:hover { background: var(--card2); color: var(--purple2); border-color: var(--purple-dim); }
+.content { flex: 1; padding: 28px; overflow-y: auto; }
+
+/* ─── Section ─── */
+.section { display: none; }
+.section.active { display: block; }
+
+/* ─── Stat Cards ─── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px; margin-bottom: 28px;
+}
+.stat-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px;
+  position: relative; overflow: hidden;
+  transition: transform .2s, border-color .2s;
+}
+.stat-card:hover { transform: translateY(-2px); border-color: var(--border2); }
+.stat-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+.stat-card.total::before   { background: var(--purple); }
+.stat-card.survey::before  { background: var(--green); }
+.stat-card.fix::before     { background: var(--red); }
+.stat-card.system::before  { background: var(--blue); }
+.stat-card.overdue::before { background: var(--yellow); }
+.stat-label { font-size: 12px; color: var(--text2); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.stat-value { font-size: 36px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; }
+.stat-card.total  .stat-value { color: var(--purple2); }
+.stat-card.survey .stat-value { color: var(--green); }
+.stat-card.fix    .stat-value { color: var(--red); }
+.stat-card.system .stat-value { color: var(--blue); }
+.stat-card.overdue .stat-value { color: var(--yellow); }
+.stat-icon { position: absolute; right: 16px; top: 16px; font-size: 28px; opacity: .15; }
+
+/* ─── Alert ─── */
+.alert-banner {
+  background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.3);
+  border-radius: var(--radius2); padding: 12px 16px;
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 20px; font-size: 13.5px; color: var(--yellow);
+}
+.alert-banner.hidden { display: none; }
+
+/* ─── Table Card ─── */
+.table-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+.table-header {
+  padding: 16px 20px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px;
+}
+.table-header h3 { font-size: 15px; font-weight: 600; }
+.search-box {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 12px;
+}
+.search-box input {
+  background: none; border: none; outline: none;
+  color: var(--text); font-size: 13px; width: 180px;
+  font-family: 'Sarabun', sans-serif;
+}
+.search-box input::placeholder { color: var(--text3); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+thead th {
+  background: var(--bg3); padding: 11px 14px;
+  text-align: left; font-weight: 600; color: var(--text2);
+  font-size: 12px; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap;
+}
+tbody tr { border-bottom: 1px solid rgba(46,38,80,.5); transition: background .15s; }
+tbody tr:hover { background: rgba(155,93,229,.05); }
+tbody tr:last-child { border-bottom: none; }
+tbody td { padding: 11px 14px; color: var(--text); vertical-align: middle; }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 20px;
+  font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+.badge.survey { background: rgba(74,222,128,.12); color: var(--green); }
+.badge.fix    { background: rgba(248,113,113,.12); color: var(--red); }
+.badge.system { background: rgba(96,165,250,.12);  color: var(--blue); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.dot.green { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.dot.red   { background: var(--red);   box-shadow: 0 0 6px var(--red); }
+.dot.blue  { background: var(--blue);  box-shadow: 0 0 6px var(--blue); }
+
+/* ─── Buttons ─── */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 18px; border-radius: 8px;
+  font-size: 13.5px; font-weight: 500; cursor: pointer;
+  border: none; transition: all .2s; font-family: 'Sarabun', sans-serif;
+  text-decoration: none; white-space: nowrap;
+}
+.btn-primary {
+  background: var(--purple); color: #fff;
+  box-shadow: 0 0 16px rgba(155,93,229,.35);
+}
+.btn-primary:hover { background: var(--purple2); box-shadow: 0 0 24px rgba(155,93,229,.5); }
+.btn-ghost {
+  background: var(--bg3); color: var(--text2);
+  border: 1px solid var(--border);
+}
+.btn-ghost:hover { background: var(--card2); color: var(--text); border-color: var(--border2); }
+.btn-danger { background: rgba(248,113,113,.12); color: var(--red); border: 1px solid rgba(248,113,113,.25); }
+.btn-danger:hover { background: rgba(248,113,113,.2); }
+.btn-sm { padding: 5px 12px; font-size: 12px; }
+
+/* ─── Form ─── */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.form-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 24px;
+}
+.form-card h3 { font-size: 16px; font-weight: 600; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: 12.5px; color: var(--text2); margin-bottom: 6px; font-weight: 500; }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 9px 12px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text);
+  font-size: 14px; font-family: 'Sarabun', sans-serif;
+  outline: none; transition: border-color .2s;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  border-color: var(--purple); box-shadow: 0 0 0 3px rgba(155,93,229,.15);
+}
+.field textarea { resize: vertical; min-height: 80px; }
+.field select option { background: var(--card2); }
+
+/* ─── Map ─── */
+#map { height: 520px; border-radius: var(--radius); overflow: hidden; }
+.map-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.filter-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 20px;
+  font-size: 13px; cursor: pointer; transition: all .2s;
+  border: 1.5px solid; font-family: 'Sarabun', sans-serif;
+}
+.filter-btn.green { border-color: var(--green); color: var(--green); background: rgba(74,222,128,.08); }
+.filter-btn.red   { border-color: var(--red);   color: var(--red);   background: rgba(248,113,113,.08); }
+.filter-btn.blue  { border-color: var(--blue);  color: var(--blue);  background: rgba(96,165,250,.08); }
+.filter-btn.green.active { background: rgba(74,222,128,.2); }
+.filter-btn.red.active   { background: rgba(248,113,113,.2); }
+.filter-btn.blue.active  { background: rgba(96,165,250,.2); }
+
+/* ─── Modal ─── */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(0,0,0,.65); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; opacity: 0; pointer-events: none; transition: opacity .25s;
+}
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal {
+  background: var(--card); border: 1px solid var(--border2);
+  border-radius: 18px; padding: 28px;
+  width: 100%; max-width: 560px;
+  max-height: 90vh; overflow-y: auto;
+  transform: translateY(20px); transition: transform .25s;
+  box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+.modal-overlay.open .modal { transform: translateY(0); }
+.modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px;
+}
+.modal-header h3 { font-size: 17px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.modal-close {
+  width: 32px; height: 32px; border-radius: 8px;
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text2); cursor: pointer; font-size: 16px;
+  display: flex; align-items: center; justify-content: center;
+}
+.modal-close:hover { background: var(--card2); color: var(--text); }
+.modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* ─── Toast ─── */
+.toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  background: var(--card2); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 10px;
+  font-size: 13.5px; box-shadow: var(--shadow);
+  animation: slideIn .3s ease; min-width: 260px;
+}
+.toast.success { border-left: 3px solid var(--green); }
+.toast.error   { border-left: 3px solid var(--red); }
+.toast.info    { border-left: 3px solid var(--blue); }
+@keyframes slideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ─── Loading / Empty ─── */
+.loading { display: flex; align-items: center; justify-content: center; padding: 40px; color: var(--text3); gap: 10px; }
+.spinner {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--border); border-top-color: var(--purple);
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.empty { text-align: center; padding: 48px; color: var(--text3); }
+.empty .icon { font-size: 40px; margin-bottom: 12px; opacity: .5; }
+.empty p { font-size: 14px; }
+
+/* ─── Section Header ─── */
+.section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+}
+.section-header h2 { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.section-header p  { font-size: 13px; color: var(--text3); margin-top: 3px; }
+
+/* ─── Overdue row ─── */
+tr.overdue td:first-child { border-left: 3px solid var(--yellow); }
+
+/* ─── Mobile ─── */
+.menu-toggle { display: none; background: none; border: none; color: var(--text); font-size: 22px; cursor: pointer; padding: 4px; }
+@media (max-width: 768px) {
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: none; }
+  .main { margin-left: 0; }
+  .menu-toggle { display: flex; align-items: center; }
+  .content { padding: 16px; }
+  .form-grid { grid-template-columns: 1fr; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+  .topbar { padding: 0 16px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ══════════ SIDEBAR ══════════ -->
+<aside class="sidebar" id="sidebar">
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <h1>ระบบสำรวจ<br>คำร้องขอไฟฟ้า</h1>
+    <p>Electric Survey System</p>
+  </div>
+  <nav>
+    <div class="nav-item active" onclick="showSection('dashboard')"><span class="icon">📊</span> แดชบอร์ด</div>
+    <div class="nav-item" onclick="showSection('add')"><span class="icon">➕</span> เพิ่มคำร้อง</div>
+    <div class="nav-item" onclick="showSection('requests')"><span class="icon">📋</span> รายการคำร้อง</div>
+    <div class="nav-item" onclick="showSection('map')"><span class="icon">🗺️</span> แผนที่</div>
+    <div class="nav-item" onclick="showSection('survey')"><span class="icon">✅</span> บันทึกผลสำรวจ</div>
+  </nav>
+  <div class="sidebar-footer"><div style="font-size:11px;opacity:.6;">v1.0 · Electric Survey</div></div>
+</aside>
+
+<!-- ══════════ MAIN ══════════ -->
+<div class="main">
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+      <span class="topbar-title" id="topbarTitle">แดชบอร์ด</span>
+    </div>
+    <div class="topbar-right">
+      <button class="btn-icon" onclick="refreshData()" title="รีเฟรชข้อมูล">🔄</button>
+      <button class="btn-icon" id="notifBtn" title="การแจ้งเตือน">🔔</button>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <!-- ════════ DASHBOARD ════════ -->
+    <div class="section active" id="sec-dashboard">
+      <div class="section-header">
+        <div>
+          <h2>📊 แดชบอร์ดภาพรวม</h2>
+          <p id="lastUpdated">กำลังโหลดข้อมูล...</p>
+        </div>
+        <button class="btn btn-primary" onclick="showSection('add')">➕ เพิ่มคำร้องใหม่</button>
+      </div>
+
+      <div id="overdueAlert" class="alert-banner hidden">
+        ⚠️ มีคำร้องที่เกินกำหนด 7 วันทำการ จำนวน <strong id="overdueCount">0</strong> รายการ — กรุณาดำเนินการโดยด่วน
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card total">
+          <div class="stat-icon">📁</div>
+          <div class="stat-label">📁 คำร้องทั้งหมด</div>
+          <div class="stat-value" id="statTotal">—</div>
+        </div>
+        <div class="stat-card survey">
+          <div class="stat-icon">🔍</div>
+          <div class="stat-label"><span class="dot green"></span> รอสำรวจ</div>
+          <div class="stat-value" id="statSurvey">—</div>
+        </div>
+        <div class="stat-card fix">
+          <div class="stat-icon">🔧</div>
+          <div class="stat-label"><span class="dot red"></span> รอแก้ไข</div>
+          <div class="stat-value" id="statFix">—</div>
+        </div>
+        <div class="stat-card system">
+          <div class="stat-icon">💾</div>
+          <div class="stat-label"><span class="dot blue"></span> รอเข้าระบบ</div>
+          <div class="stat-value" id="statSystem">—</div>
+        </div>
+        <div class="stat-card overdue">
+          <div class="stat-icon">⏰</div>
+          <div class="stat-label">⚠️ เกิน 7 วันทำการ</div>
+          <div class="stat-value" id="statOverdue">—</div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <h3>📋 คำร้องล่าสุด</h3>
+          <button class="btn btn-ghost btn-sm" onclick="showSection('requests')">ดูทั้งหมด →</button>
+        </div>
+        <div id="recentTable"><div class="loading"><div class="spinner"></div> กำลังโหลด...</div></div>
+      </div>
+    </div>
+
+    <!-- ════════ ADD REQUEST ════════ -->
+    <div class="section" id="sec-add">
+      <div class="section-header">
+        <div>
+          <h2>➕ เพิ่มคำร้องใหม่</h2>
+          <p>กรอกข้อมูลผู้ยื่นคำร้องและรายละเอียด</p>
+        </div>
+      </div>
+      <div class="form-card" style="max-width:720px;">
+        <h3>📝 ข้อมูลคำร้อง</h3>
+        <div class="form-grid">
+          <div class="field">
+            <label>วันที่รับเข้า *</label>
+            <input type="date" id="f_date" required/>
+          </div>
+          <div class="field">
+            <label>สถานะคำร้อง *</label>
+            <select id="f_status">
+              <option value="รับคำร้องรอสำรวจ">🟢 รับคำร้องรอสำรวจ</option>
+              <option value="รอแก้ไข">🔴 รอแก้ไข</option>
+              <option value="รอเข้าระบบ">🔵 รอเข้าระบบ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>ชื่อผู้ยื่นคำร้อง *</label>
+            <input type="text" id="f_name" placeholder="ชื่อ-นามสกุล" required/>
+          </div>
+          <div class="field">
+            <label>เบอร์โทรศัพท์ *</label>
+            <input type="tel" id="f_phone" placeholder="0x-xxxx-xxxx" required/>
+          </div>
+        </div>
+        <div class="field">
+          <label>รายละเอียดเพิ่มเติม</label>
+          <textarea id="f_detail" placeholder="ระบุรายละเอียดคำร้อง เช่น ที่อยู่ ประเภทงาน ฯลฯ"></textarea>
+        </div>
+        <h3 style="margin-bottom:14px;margin-top:4px;">📍 พิกัดตำแหน่ง</h3>
+        <div class="form-grid">
+          <div class="field">
+            <label>Latitude</label>
+            <input type="number" id="f_lat" placeholder="เช่น 13.7563" step="any"/>
+          </div>
+          <div class="field">
+            <label>Longitude</label>
+            <input type="number" id="f_long" placeholder="เช่น 100.5018" step="any"/>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;">
+          <button class="btn btn-ghost btn-sm" onclick="getMyLocation()">📍 ใช้ตำแหน่งปัจจุบัน</button>
+          <button class="btn btn-ghost btn-sm" onclick="openPickerMap()">🗺️ เลือกจากแผนที่</button>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn btn-primary" onclick="submitRequest()">💾 บันทึกคำร้อง</button>
+          <button class="btn btn-ghost" onclick="clearForm()">🗑️ ล้างข้อมูล</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ REQUEST LIST ════════ -->
+    <div class="section" id="sec-requests">
+      <div class="section-header">
+        <div>
+          <h2>📋 รายการคำร้องทั้งหมด</h2>
+          <p id="reqCount">กำลังโหลด...</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="filterStatus" class="btn btn-ghost btn-sm" onchange="renderRequestTable()" style="cursor:pointer;">
+            <option value="">ทุกสถานะ</option>
+            <option value="รับคำร้องรอสำรวจ">รอสำรวจ</option>
+            <option value="รอแก้ไข">รอแก้ไข</option>
+            <option value="รอเข้าระบบ">รอเข้าระบบ</option>
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="showSection('add')">➕ เพิ่ม</button>
+        </div>
+      </div>
+      <div class="table-card">
+        <div class="table-header">
+          <h3>รายการทั้งหมด</h3>
+          <div class="search-box">
+            <span>🔍</span>
+            <input type="text" id="searchInput" placeholder="ค้นหาชื่อ, เบอร์, รายละเอียด..." oninput="renderRequestTable()"/>
+          </div>
+        </div>
+        <div id="requestTable"><div class="loading"><div class="spinner"></div> กำลังโหลด...</div></div>
+      </div>
+    </div>
+
+    <!-- ════════ MAP ════════ -->
+    <div class="section" id="sec-map">
+      <div class="section-header">
+        <div>
+          <h2>🗺️ แผนที่ตำแหน่งคำร้อง</h2>
+          <p>กดหมุดเพื่อดูรายละเอียดและเปิด Google Maps</p>
+        </div>
+      </div>
+      <div class="map-controls">
+        <button class="filter-btn green active" id="filterGreen" onclick="toggleMapFilter('green')">
+          <span class="dot green"></span> รอสำรวจ
+        </button>
+        <button class="filter-btn red active" id="filterRed" onclick="toggleMapFilter('red')">
+          <span class="dot red"></span> รอแก้ไข
+        </button>
+        <button class="filter-btn blue active" id="filterBlue" onclick="toggleMapFilter('blue')">
+          <span class="dot blue"></span> รอเข้าระบบ
+        </button>
+      </div>
+      <div class="table-card" style="padding:0;overflow:hidden;">
+        <div id="map"></div>
+      </div>
+    </div>
+
+    <!-- ════════ SURVEY ════════ -->
+    <div class="section" id="sec-survey">
+      <div class="section-header">
+        <div>
+          <h2>✅ บันทึกผลการสำรวจ</h2>
+          <p>เลือกคำร้องและบันทึกผลการสำรวจ</p>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;">
+        <div class="form-card">
+          <h3>📝 บันทึกผลสำรวจ</h3>
+          <div class="field">
+            <label>เลือกคำร้อง *</label>
+            <select id="sv_req"><option value="">— กรุณาเลือกคำร้อง —</option></select>
+          </div>
+          <div class="field">
+            <label>วันที่สำรวจ *</label>
+            <input type="date" id="sv_date"/>
+          </div>
+          <div class="field">
+            <label>ผลการสำรวจ *</label>
+            <select id="sv_result">
+              <option value="">— เลือกผล —</option>
+              <option value="ผ่าน">✅ ผ่าน → ย้ายไปรอเข้าระบบ</option>
+              <option value="รอแก้ไข">🔧 รอแก้ไข</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>ผู้สำรวจ</label>
+            <input type="text" id="sv_surveyor" placeholder="ชื่อผู้สำรวจ"/>
+          </div>
+          <div class="field">
+            <label>หมายเหตุ</label>
+            <textarea id="sv_note" placeholder="บันทึกเพิ่มเติม..."></textarea>
+          </div>
+          <button class="btn btn-primary" onclick="submitSurvey()">💾 บันทึกผล</button>
+        </div>
+        <div class="form-card">
+          <h3>📊 ผลสำรวจล่าสุด</h3>
+          <div id="surveyHistory"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+</div><!-- /app -->
+
+<!-- ════════ PICKER MAP MODAL ════════ -->
+<div class="modal-overlay" id="pickerModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>🗺️ เลือกตำแหน่งจากแผนที่</h3>
+      <button class="modal-close" onclick="closePickerMap()">✕</button>
+    </div>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:12px;">คลิกบนแผนที่เพื่อเลือกพิกัด</p>
+    <div id="pickerMapContainer" style="height:380px;border-radius:10px;overflow:hidden;"></div>
+    <div id="pickerCoords" style="margin-top:12px;font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--purple2);">ยังไม่ได้เลือก</div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closePickerMap()">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="confirmPickerMap()">✓ ยืนยันพิกัด</button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════ TOAST ════════ -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// CONFIG — แก้ไข API_URL หากต้องการเปลี่ยน endpoint
+// ═══════════════════════════════════════════════════════════════
+const API_URL = "https://script.google.com/macros/s/AKfycbx7IQhMPfOOWQqRV3OuxyPZXrxgtU6qJKBYVOEhvt9YVEX4GlBCmwno35qhtrtNClMpXQ/exec";
+
+// ─── State ───────────────────────────────────────────────────
+let allRequests  = [];
+let leafletMap   = null;
+let mapMarkers   = {};
+let mapFilters   = { green: true, red: true, blue: true };
+let pickerMap    = null;
+let pickerMarker = null;
+let pickerLatLng = null;
+
+const SECTION_TITLES = {
+  dashboard: 'แดชบอร์ด',
+  add:       'เพิ่มคำร้อง',
+  requests:  'รายการคำร้อง',
+  map:       'แผนที่',
+  survey:    'บันทึกผลสำรวจ'
+};
+
+// ═══════════════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════════════
+function showSection(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => {
+    if (n.textContent.trim().includes(SECTION_TITLES[id])) n.classList.add('active');
+  });
+  document.getElementById('topbarTitle').textContent = SECTION_TITLES[id];
+  if (id === 'map')       { setTimeout(initMap, 100); }
+  if (id === 'survey')    { populateSurveySelect(); }
+  if (id === 'dashboard') { renderDashboard(); }
+  if (id === 'requests')  { renderRequestTable(); }
+  closeSidebar();
+}
+
+function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+function closeSidebar()  { document.getElementById('sidebar').classList.remove('open'); }
+
+// ═══════════════════════════════════════════════════════════════
+// API
+// ═══════════════════════════════════════════════════════════════
+async function apiGet(params = {}) {
+  const qs = new URLSearchParams(params).toString();
+  const r  = await fetch(API_URL + (qs ? '?' + qs : ''));
+  return r.json();
+}
+
+async function apiPost(body) {
+  const r = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  return r.json();
+}
+
+async function loadAllRequests() {
+  try {
+    const res = await apiGet({ action: 'getAll' });
+    if (res.success) { allRequests = res.data || []; return allRequests; }
+  } catch (e) { showToast('ไม่สามารถเชื่อมต่อ API ได้: ' + e.message, 'error'); }
+  return [];
+}
+
+async function refreshData() {
+  showToast('กำลังรีเฟรชข้อมูล...', 'info');
+  await loadAllRequests();
+  renderDashboard();
+  renderRequestTable();
+  if (leafletMap) renderMapMarkers();
+  showToast('อัปเดตข้อมูลแล้ว ✅', 'success');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// WORKDAY CALCULATOR
+// ═══════════════════════════════════════════════════════════════
+function calcWorkdays(dateStr) {
+  if (!dateStr) return 0;
+  // รองรับ dd/MM/yyyy HH:mm:ss และ yyyy-MM-dd
+  let d;
+  if (dateStr.includes('/')) {
+    const p = dateStr.split(' ')[0].split('/');
+    if (p.length < 3) return 0;
+    d = new Date(`${p[2]}-${p[1].padStart(2,'0')}-${p[0].padStart(2,'0')}`);
+  } else {
+    d = new Date(dateStr.split(' ')[0]);
+  }
+  if (isNaN(d)) return 0;
+  const now = new Date(); now.setHours(23,59,59);
+  let bd = 0, cur = new Date(d);
+  while (cur <= now) {
+    const day = cur.getDay();
+    if (day !== 0 && day !== 6) bd++;
+    cur.setDate(cur.getDate() + 1);
+  }
+  return bd;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════════
+function renderDashboard() {
+  const total   = allRequests.length;
+  const survey  = allRequests.filter(r => r['สถานะ'] === 'รับคำร้องรอสำรวจ').length;
+  const fix     = allRequests.filter(r => r['สถานะ'] === 'รอแก้ไข').length;
+  const system  = allRequests.filter(r => r['สถานะ'] === 'รอเข้าระบบ').length;
+  const overdue = allRequests.filter(r => calcWorkdays(r['วันที่บันทึก']) > 7 && r['สถานะ'] !== 'รอเข้าระบบ').length;
+
+  document.getElementById('statTotal').textContent   = total;
+  document.getElementById('statSurvey').textContent  = survey;
+  document.getElementById('statFix').textContent     = fix;
+  document.getElementById('statSystem').textContent  = system;
+  document.getElementById('statOverdue').textContent = overdue;
+
+  const alert = document.getElementById('overdueAlert');
+  if (overdue > 0) {
+    alert.classList.remove('hidden');
+    document.getElementById('overdueCount').textContent = overdue;
+  } else {
+    alert.classList.add('hidden');
+  }
+
+  document.getElementById('lastUpdated').textContent =
+    'อัปเดตล่าสุด: ' + new Date().toLocaleTimeString('th-TH');
+
+  const recent = [...allRequests].slice(-5).reverse();
+  renderMiniTable(recent, 'recentTable');
+}
+
+function renderMiniTable(rows, containerId) {
+  if (!rows.length) {
+    document.getElementById(containerId).innerHTML =
+      '<div class="empty"><div class="icon">📭</div><p>ยังไม่มีคำร้อง</p></div>';
+    return;
+  }
+  let html = '<div style="overflow-x:auto;"><table><thead><tr><th>ID</th><th>วันที่รับ</th><th>ชื่อผู้ยื่น</th><th>สถานะ</th><th>วันทำการ</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    const bd   = calcWorkdays(r['วันที่บันทึก']);
+    const over = bd > 7;
+    html += `<tr class="${over?'overdue':''}">
+      <td style="font-family:'IBM Plex Mono';font-size:11px;color:var(--text2)">${r['ID']||''}</td>
+      <td>${r['วันที่รับเข้า']||''}</td>
+      <td>${r['ชื่อผู้ยื่นคำร้อง']||''}</td>
+      <td>${statusBadge(r['สถานะ'])}</td>
+      <td style="font-family:'IBM Plex Mono';color:${over?'var(--yellow)':'var(--text2)'}">${bd} วัน${over?' ⚠️':''}</td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  document.getElementById(containerId).innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// REQUEST TABLE
+// ═══════════════════════════════════════════════════════════════
+function statusBadge(status) {
+  if (status === 'รับคำร้องรอสำรวจ') return `<span class="badge survey"><span class="dot green"></span>รอสำรวจ</span>`;
+  if (status === 'รอแก้ไข')           return `<span class="badge fix"><span class="dot red"></span>รอแก้ไข</span>`;
+  if (status === 'รอเข้าระบบ')        return `<span class="badge system"><span class="dot blue"></span>รอเข้าระบบ</span>`;
+  return `<span class="badge">${status||'—'}</span>`;
+}
+
+function renderRequestTable() {
+  const search = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const filter = document.getElementById('filterStatus')?.value || '';
+  let rows = allRequests.filter(r => {
+    const mf = !filter || r['สถานะ'] === filter;
+    const ms = !search ||
+      (r['ชื่อผู้ยื่นคำร้อง']||'').toLowerCase().includes(search) ||
+      (r['เบอร์โทร']||'').includes(search) ||
+      (r['รายละเอียดเพิ่มเติม']||'').toLowerCase().includes(search) ||
+      (r['ID']||'').toLowerCase().includes(search);
+    return mf && ms;
+  });
+
+  document.getElementById('reqCount').textContent = `แสดง ${rows.length} จาก ${allRequests.length} รายการ`;
+
+  if (!rows.length) {
+    document.getElementById('requestTable').innerHTML =
+      '<div class="empty"><div class="icon">🔍</div><p>ไม่พบรายการที่ค้นหา</p></div>';
+    return;
+  }
+
+  let html = `<div style="overflow-x:auto;"><table>
+    <thead><tr><th>ID</th><th>วันที่รับ</th><th>ชื่อผู้ยื่น</th><th>เบอร์โทร</th>
+    <th>รายละเอียด</th><th>สถานะ</th><th>พิกัด</th><th>วันทำการ</th><th>จัดการ</th></tr></thead><tbody>`;
+
+  rows.forEach(r => {
+    const bd  = calcWorkdays(r['วันที่บันทึก']);
+    const over = bd > 7;
+    const hasCoords = r['Lat'] && r['Long'];
+    html += `<tr class="${over?'overdue':''}">
+      <td style="font-family:'IBM Plex Mono';font-size:11px;color:var(--text3)">${r['ID']||''}</td>
+      <td style="white-space:nowrap">${r['วันที่รับเข้า']||''}</td>
+      <td><strong>${r['ชื่อผู้ยื่นคำร้อง']||''}</strong></td>
+      <td>${r['เบอร์โทร']||''}</td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${r['รายละเอียดเพิ่มเติม']||''}">${r['รายละเอียดเพิ่มเติม']||'—'}</td>
+      <td>${statusBadge(r['สถานะ'])}</td>
+      <td>${hasCoords?`<a href="https://www.google.com/maps?q=${r['Lat']},${r['Long']}" target="_blank" style="color:var(--purple2);font-size:12px;text-decoration:none;">📍 ${parseFloat(r['Lat']).toFixed(4)}</a>`:'<span style="color:var(--text3)">—</span>'}</td>
+      <td style="font-family:'IBM Plex Mono';color:${over?'var(--yellow)':'var(--text2)'}">${bd}วัน${over?' ⚠️':''}</td>
+      <td><div style="display:flex;gap:6px;">
+        <button class="btn btn-ghost btn-sm" onclick="editStatusModal('${r['ID']}','${r['สถานะ']}')">✏️</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteReq('${r['ID']}')">🗑️</button>
+      </div></td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  document.getElementById('requestTable').innerHTML = html;
+}
+
+// ─── Edit Status Modal ───────────────────────────────────────
+function editStatusModal(id, currentStatus) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay open';
+  overlay.innerHTML = `
+    <div class="modal">
+      <div class="modal-header">
+        <h3>✏️ แก้ไขสถานะ</h3>
+        <button class="modal-close" onclick="this.closest('.modal-overlay').remove()">✕</button>
+      </div>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:14px;">ID: <code style="color:var(--purple2);font-family:'IBM Plex Mono'">${id}</code></p>
+      <div class="field">
+        <label>สถานะใหม่</label>
+        <select id="editStatusSel">
+          <option value="รับคำร้องรอสำรวจ" ${currentStatus==='รับคำร้องรอสำรวจ'?'selected':''}>🟢 รับคำร้องรอสำรวจ</option>
+          <option value="รอแก้ไข" ${currentStatus==='รอแก้ไข'?'selected':''}>🔴 รอแก้ไข</option>
+          <option value="รอเข้าระบบ" ${currentStatus==='รอเข้าระบบ'?'selected':''}>🔵 รอเข้าระบบ</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" onclick="this.closest('.modal-overlay').remove()">ยกเลิก</button>
+        <button class="btn btn-primary" onclick="confirmEditStatus('${id}',this)">💾 บันทึก</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+}
+
+async function confirmEditStatus(id, btn) {
+  const sel = document.getElementById('editStatusSel');
+  btn.disabled = true; btn.textContent = '⏳...';
+  const res = await apiPost({ action: 'updateStatus', id, status: sel.value });
+  btn.closest('.modal-overlay').remove();
+  if (res.success) {
+    showToast('อัปเดตสถานะสำเร็จ ✅', 'success');
+    await loadAllRequests();
+    renderRequestTable(); renderDashboard();
+    if (leafletMap) renderMapMarkers();
+  } else { showToast('เกิดข้อผิดพลาด: ' + (res.error||''), 'error'); }
+}
+
+async function deleteReq(id) {
+  if (!confirm(`ยืนยันลบคำร้อง ID: ${id} ?`)) return;
+  const res = await apiPost({ action: 'deleteRequest', id });
+  if (res.success) {
+    showToast('ลบคำร้องสำเร็จ', 'success');
+    allRequests = allRequests.filter(r => r['ID'] !== id);
+    renderRequestTable(); renderDashboard();
+    if (leafletMap) renderMapMarkers();
+  } else { showToast('ลบไม่สำเร็จ: ' + (res.error||''), 'error'); }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ADD REQUEST FORM
+// ═══════════════════════════════════════════════════════════════
+function setTodayDate() {
+  const d = document.getElementById('f_date');
+  if (d && !d.value) d.value = new Date().toISOString().split('T')[0];
+}
+
+async function submitRequest() {
+  const date   = document.getElementById('f_date').value;
+  const name   = document.getElementById('f_name').value.trim();
+  const phone  = document.getElementById('f_phone').value.trim();
+  const detail = document.getElementById('f_detail').value.trim();
+  const status = document.getElementById('f_status').value;
+  const lat    = document.getElementById('f_lat').value;
+  const long   = document.getElementById('f_long').value;
+
+  if (!date || !name || !phone) {
+    showToast('กรุณากรอกข้อมูลที่จำเป็น (วันที่, ชื่อ, เบอร์โทร)', 'error');
+    return;
+  }
+
+  const btn = document.querySelector('#sec-add .btn-primary');
+  btn.disabled = true; btn.textContent = '⏳ กำลังบันทึก...';
+
+  try {
+    const res = await apiPost({ action:'addRequest', receiveDate:date, name, phone, detail, status, lat:lat||'', long:long||'' });
+    if (res.success) {
+      showToast(`✅ บันทึกสำเร็จ! ID: ${res.id}`, 'success');
+      clearForm();
+      await loadAllRequests();
+      renderDashboard();
+    } else { showToast('เกิดข้อผิดพลาด: ' + (res.error||''), 'error'); }
+  } catch (e) { showToast('ไม่สามารถเชื่อมต่อได้: ' + e.message, 'error'); }
+
+  btn.disabled = false; btn.textContent = '💾 บันทึกคำร้อง';
+}
+
+function clearForm() {
+  ['f_date','f_name','f_phone','f_detail','f_lat','f_long'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('f_status').value = 'รับคำร้องรอสำรวจ';
+  setTodayDate();
+}
+
+function getMyLocation() {
+  if (!navigator.geolocation) { showToast('Browser ไม่รองรับ Geolocation', 'error'); return; }
+  showToast('กำลังระบุตำแหน่ง...', 'info');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      document.getElementById('f_lat').value  = pos.coords.latitude.toFixed(6);
+      document.getElementById('f_long').value = pos.coords.longitude.toFixed(6);
+      showToast('ได้รับพิกัดแล้ว ✅', 'success');
+    },
+    () => showToast('ไม่สามารถรับพิกัดได้', 'error')
+  );
+}
+
+// ─── Picker Map ──────────────────────────────────────────────
+function openPickerMap() {
+  document.getElementById('pickerModal').classList.add('open');
+  setTimeout(() => {
+    if (!pickerMap) {
+      pickerMap = L.map('pickerMapContainer').setView([13.7563, 100.5018], 10);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(pickerMap);
+      pickerMap.on('click', e => {
+        pickerLatLng = e.latlng;
+        if (pickerMarker) pickerMarker.setLatLng(e.latlng);
+        else pickerMarker = L.marker(e.latlng).addTo(pickerMap);
+        document.getElementById('pickerCoords').textContent =
+          `📍 ${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`;
+      });
+    } else { pickerMap.invalidateSize(); }
+  }, 200);
+}
+function closePickerMap() { document.getElementById('pickerModal').classList.remove('open'); }
+function confirmPickerMap() {
+  if (!pickerLatLng) { showToast('กรุณาคลิกเลือกตำแหน่งบนแผนที่', 'error'); return; }
+  document.getElementById('f_lat').value  = pickerLatLng.lat.toFixed(6);
+  document.getElementById('f_long').value = pickerLatLng.lng.toFixed(6);
+  closePickerMap();
+  showToast('เลือกพิกัดแล้ว ✅', 'success');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════════════════════
+function statusToColor(s) {
+  if (s === 'รับคำร้องรอสำรวจ') return 'green';
+  if (s === 'รอแก้ไข')           return 'red';
+  if (s === 'รอเข้าระบบ')        return 'blue';
+  return 'grey';
+}
+function colorHex(c) {
+  return { green:'#4ade80', red:'#f87171', blue:'#60a5fa', grey:'#888' }[c] || '#888';
+}
+function makeIcon(color) {
+  const hex = colorHex(color);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 28 40">
+    <path d="M14 0C6.27 0 0 6.27 0 14c0 10.5 14 26 14 26S28 24.5 28 14C28 6.27 21.73 0 14 0z"
+      fill="${hex}" stroke="#fff" stroke-width="2"/>
+    <circle cx="14" cy="14" r="5" fill="#fff" opacity=".9"/>
+  </svg>`;
+  return L.divIcon({ html:svg, className:'', iconSize:[28,40], iconAnchor:[14,40], popupAnchor:[0,-40] });
+}
+
+function initMap() {
+  if (!leafletMap) {
+    leafletMap = L.map('map').setView([13.7563, 100.5018], 8);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors'
+    }).addTo(leafletMap);
+  } else { leafletMap.invalidateSize(); }
+  renderMapMarkers();
+}
+
+function renderMapMarkers() {
+  if (!leafletMap) return;
+  Object.values(mapMarkers).forEach(m => leafletMap.removeLayer(m));
+  mapMarkers = {};
+  allRequests.forEach(r => {
+    if (!r['Lat'] || !r['Long']) return;
+    const lat = parseFloat(r['Lat']), lng = parseFloat(r['Long']);
+    if (isNaN(lat) || isNaN(lng)) return;
+    const color = statusToColor(r['สถานะ']);
+    if (!mapFilters[color]) return;
+    const marker  = L.marker([lat,lng], { icon: makeIcon(color) });
+    const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+    marker.bindPopup(`
+      <div style="font-family:'Sarabun',sans-serif;min-width:200px;font-size:13px;">
+        <strong style="color:#7c3aed;font-size:14px;">${r['ชื่อผู้ยื่นคำร้อง']||'ไม่ระบุ'}</strong><br/>
+        <span style="color:#888;font-size:11px;">${r['ID']||''}</span><br/><br/>
+        📞 ${r['เบอร์โทร']||'—'}<br/>
+        📅 ${r['วันที่รับเข้า']||'—'}<br/>
+        📝 ${r['รายละเอียดเพิ่มเติม']||'—'}<br/>
+        🏷️ <strong>${r['สถานะ']||'—'}</strong><br/><br/>
+        <a href="${mapsUrl}" target="_blank"
+           style="display:inline-block;background:#7c3aed;color:#fff;padding:5px 12px;border-radius:6px;font-size:12px;text-decoration:none;">
+          🗺️ เปิด Google Maps
+        </a>
+      </div>`);
+    marker.addTo(leafletMap);
+    mapMarkers[r['ID']] = marker;
+  });
+}
+
+function toggleMapFilter(color) {
+  mapFilters[color] = !mapFilters[color];
+  const btn = document.getElementById('filter' + color.charAt(0).toUpperCase() + color.slice(1));
+  btn.classList.toggle('active', mapFilters[color]);
+  renderMapMarkers();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SURVEY
+// ═══════════════════════════════════════════════════════════════
+function populateSurveySelect() {
+  const sel = document.getElementById('sv_req');
+  sel.innerHTML = '<option value="">— กรุณาเลือกคำร้อง —</option>';
+  allRequests
+    .filter(r => r['สถานะ'] !== 'รอเข้าระบบ')
+    .forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r['ID'];
+      opt.textContent = `${r['ID']} — ${r['ชื่อผู้ยื่นคำร้อง']} (${r['สถานะ']})`;
+      sel.appendChild(opt);
+    });
+  const sd = document.getElementById('sv_date');
+  if (sd && !sd.value) sd.value = new Date().toISOString().split('T')[0];
+  loadSurveyHistory();
+}
+
+async function loadSurveyHistory() {
+  const el = document.getElementById('surveyHistory');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+  try {
+    const res = await apiGet({ action: 'getSurveys' });
+    if (res.success && res.data.length) {
+      const recent = [...res.data].slice(-10).reverse();
+      let html = '<div style="display:flex;flex-direction:column;gap:8px;">';
+      recent.forEach(s => {
+        const icon = s['ผลการสำรวจ'] === 'ผ่าน' ? '✅' : '🔧';
+        html += `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+            <strong>${icon} ${s['ผลการสำรวจ']}</strong>
+            <span style="color:var(--text3);font-size:11px;">${s['วันที่สำรวจ']||''}</span>
+          </div>
+          <div style="color:var(--text2);font-size:12px;">คำร้อง: ${s['ID_คำร้อง']}</div>
+          ${s['หมายเหตุ']?`<div style="color:var(--text3);font-size:12px;margin-top:3px;">${s['หมายเหตุ']}</div>`:''}
+        </div>`;
+      });
+      html += '</div>';
+      el.innerHTML = html;
+    } else {
+      el.innerHTML = '<div class="empty"><div class="icon">📭</div><p>ยังไม่มีผลสำรวจ</p></div>';
+    }
+  } catch(e) {
+    el.innerHTML = '<div class="empty"><p>ไม่สามารถโหลดข้อมูล</p></div>';
+  }
+}
+
+async function submitSurvey() {
+  const requestId  = document.getElementById('sv_req').value;
+  const surveyDate = document.getElementById('sv_date').value;
+  const result     = document.getElementById('sv_result').value;
+  const note       = document.getElementById('sv_note').value;
+  const surveyor   = document.getElementById('sv_surveyor').value;
+
+  if (!requestId || !result) {
+    showToast('กรุณาเลือกคำร้องและผลการสำรวจ', 'error');
+    return;
+  }
+
+  const btn = document.querySelector('#sec-survey .btn-primary');
+  btn.disabled = true; btn.textContent = '⏳ กำลังบันทึก...';
+
+  try {
+    const res = await apiPost({ action:'addSurvey', requestId, surveyDate, result, note, surveyor });
+    if (res.success) {
+      showToast('✅ บันทึกผลสำรวจสำเร็จ', 'success');
+      ['sv_req','sv_result','sv_note','sv_surveyor'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+      await loadAllRequests();
+      renderDashboard();
+      loadSurveyHistory();
+      populateSurveySelect();
+      if (leafletMap) renderMapMarkers();
+    } else { showToast('เกิดข้อผิดพลาด: ' + (res.error||''), 'error'); }
+  } catch(e) { showToast('ไม่สามารถเชื่อมต่อได้', 'error'); }
+
+  btn.disabled = false; btn.textContent = '💾 บันทึกผล';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════════════
+function showToast(msg, type = 'info') {
+  const icons = { success:'✅', error:'❌', info:'ℹ️' };
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.innerHTML = `<span>${icons[type]}</span><span>${msg}</span>`;
+  document.getElementById('toastContainer').appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+(async () => {
+  setTodayDate();
+  await loadAllRequests();
+  renderDashboard();
+})();
+</script>
+
+<!--
+╔══════════════════════════════════════════════════════════════════╗
+║          GOOGLE APPS SCRIPT — วิธีติดตั้ง                        ║
+╠══════════════════════════════════════════════════════════════════╣
+║ 1. ไปที่ https://script.google.com                               ║
+║ 2. สร้าง New Project                                             ║
+║ 3. วางโค้ดด้านล่าง (/* GAS START */ ถึง /* GAS END */) ลงใน     ║
+║    Code.gs แทนที่โค้ดเดิมทั้งหมด                                 ║
+║ 4. กด Deploy → New deployment                                    ║
+║ 5. Type: Web app                                                  ║
+║    Execute as: Me                                                 ║
+║    Who has access: Anyone                                        ║
+║ 6. คัดลอก URL ที่ได้ → แทนค่า API_URL ในส่วน CONFIG ด้านบน      ║
+╚══════════════════════════════════════════════════════════════════╝
+
+/* GAS START ───────────────────────────────────────────────────
+
+// ============================================================
+// Google Apps Script - ระบบสำรวจคำร้องขอไฟฟ้า
+// Spreadsheet ID: 11XoYTUjcQUly9yJAUOZFzFjvgQA8-LybY21ZyNPwDBw
+// ============================================================
+
+const SPREADSHEET_ID = "11XoYTUjcQUly9yJAUOZFzFjvgQA8-LybY21ZyNPwDBw";
+const SHEET_REQUESTS = "คำร้อง";
+const SHEET_SURVEY   = "ผลการสำรวจ";
+
+const REQUEST_HEADERS = [
+  "ID", "วันที่รับเข้า", "ชื่อผู้ยื่นคำร้อง", "เบอร์โทร",
+  "รายละเอียดเพิ่มเติม", "สถานะ", "Lat", "Long", "วันที่บันทึก"
+];
+const SURVEY_HEADERS = [
+  "ID", "ID_คำร้อง", "วันที่สำรวจ", "ผลการสำรวจ", "หมายเหตุ", "ผู้สำรวจ"
+];
+
+function getOrCreateSheet(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(headers);
+    sh.getRange(1,1,1,headers.length).setBackground("#4a0080").setFontColor("#ffffff").setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function generateId(prefix) { return prefix + new Date().getTime(); }
+
+function addCorsHeaders(output) {
+  return output
+    .setHeader("Access-Control-Allow-Origin", "*")
+    .setHeader("Access-Control-Allow-Methods", "GET, POST")
+    .setHeader("Access-Control-Allow-Headers", "Content-Type");
+}
+
+function doGet(e) {
+  const action = e.parameter.action || "getAll";
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let result;
+  try {
+    if (action === "getAll")       result = getAllRequests(ss);
+    else if (action === "getSurveys") result = getAllSurveys(ss);
+    else if (action === "getStats")   result = getStats(ss);
+    else result = { error: "Unknown action" };
+  } catch (err) { result = { error: err.message }; }
+  return addCorsHeaders(ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON));
+}
+
+function doPost(e) {
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (_) { body = e.parameter; }
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  let result;
+  try {
+    const action = body.action || "addRequest";
+    if (action === "addRequest")      result = addRequest(ss, body);
+    else if (action === "updateStatus")  result = updateStatus(ss, body);
+    else if (action === "addSurvey")     result = addSurvey(ss, body);
+    else if (action === "deleteRequest") result = deleteRequest(ss, body);
+    else result = { success: false, error: "Unknown action" };
+  } catch (err) { result = { success: false, error: err.message }; }
+  return addCorsHeaders(ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON));
+}
+
+function addRequest(ss, data) {
+  const sh  = getOrCreateSheet(ss, SHEET_REQUESTS, REQUEST_HEADERS);
+  const id  = generateId("REQ-");
+  const now = Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss");
+  sh.appendRow([id, data.receiveDate||now, data.name||"", data.phone||"", data.detail||"", data.status||"รับคำร้องรอสำรวจ", data.lat||"", data.long||"", now]);
+  return { success: true, id: id, message: "บันทึกคำร้องสำเร็จ" };
+}
+
+function getAllRequests(ss) {
+  const sh   = getOrCreateSheet(ss, SHEET_REQUESTS, REQUEST_HEADERS);
+  const data = sh.getDataRange().getValues();
+  if (data.length <= 1) return { success: true, data: [] };
+  const headers = data[0];
+  const rows = data.slice(1).map(row => {
+    const obj = {};
+    headers.forEach((h,i) => { obj[h] = row[i] !== undefined ? String(row[i]) : ""; });
+    return obj;
+  });
+  return { success: true, data: rows };
+}
+
+function updateStatus(ss, data) {
+  const sh   = getOrCreateSheet(ss, SHEET_REQUESTS, REQUEST_HEADERS);
+  const rows = sh.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(data.id)) {
+      sh.getRange(i+1, 6).setValue(data.status);
+      return { success: true, message: "อัปเดตสถานะสำเร็จ" };
+    }
+  }
+  return { success: false, error: "ไม่พบ ID: " + data.id };
+}
+
+function addSurvey(ss, data) {
+  const sh  = getOrCreateSheet(ss, SHEET_SURVEY, SURVEY_HEADERS);
+  const id  = generateId("SVY-");
+  const now = Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss");
+  sh.appendRow([id, data.requestId||"", data.surveyDate||now, data.result||"", data.note||"", data.surveyor||""]);
+  if (data.result === "ผ่าน")     updateStatus(ss, { id: data.requestId, status: "รอเข้าระบบ" });
+  if (data.result === "รอแก้ไข") updateStatus(ss, { id: data.requestId, status: "รอแก้ไข" });
+  return { success: true, id: id, message: "บันทึกผลสำรวจสำเร็จ" };
+}
+
+function getAllSurveys(ss) {
+  const sh   = getOrCreateSheet(ss, SHEET_SURVEY, SURVEY_HEADERS);
+  const data = sh.getDataRange().getValues();
+  if (data.length <= 1) return { success: true, data: [] };
+  const headers = data[0];
+  const rows = data.slice(1).map(row => {
+    const obj = {};
+    headers.forEach((h,i) => { obj[h] = row[i] !== undefined ? String(row[i]) : ""; });
+    return obj;
+  });
+  return { success: true, data: rows };
+}
+
+function deleteRequest(ss, data) {
+  const sh   = getOrCreateSheet(ss, SHEET_REQUESTS, REQUEST_HEADERS);
+  const rows = sh.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(data.id)) {
+      sh.deleteRow(i+1);
+      return { success: true, message: "ลบคำร้องสำเร็จ" };
+    }
+  }
+  return { success: false, error: "ไม่พบ ID: " + data.id };
+}
+
+function getStats(ss) {
+  const sh   = getOrCreateSheet(ss, SHEET_REQUESTS, REQUEST_HEADERS);
+  const data = sh.getDataRange().getValues();
+  if (data.length <= 1) return { success:true, total:0, waitSurvey:0, waitFix:0, waitSystem:0, overdue:0 };
+  let total=0, waitSurvey=0, waitFix=0, waitSystem=0, overdue=0;
+  const now = new Date();
+  data.slice(1).forEach(row => {
+    total++;
+    const status = String(row[5]);
+    if (status === "รับคำร้องรอสำรวจ") waitSurvey++;
+    else if (status === "รอแก้ไข")     waitFix++;
+    else if (status === "รอเข้าระบบ")  waitSystem++;
+    const recorded = row[8] ? new Date(row[8]) : null;
+    if (recorded) {
+      let bd=0, d=new Date(recorded);
+      while (d<=now) { if(d.getDay()!==0&&d.getDay()!==6) bd++; d.setDate(d.getDate()+1); }
+      if (bd > 7) overdue++;
+    }
+  });
+  return { success:true, total, waitSurvey, waitFix, waitSystem, overdue };
+}
+
+GAS END ─────────────────────────────────────────────────── */
+-->
+</body>
+</html>
